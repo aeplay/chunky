@@ -111,26 +111,32 @@ impl Arena {
             self.pop_away();
             None
         } else {
-            let last = self.at(ArenaIndex(*self.len - 1));
-            let at_index = self.at_mut(index);
-            ::std::ptr::copy_nonoverlapping(last, at_index, self.item_size);
-            self.pop_away();
-            Some(self.at(index))
+            unsafe {
+                let last = self.at(ArenaIndex(*self.len - 1));
+                let at_index = self.at_mut(index);
+                ::std::ptr::copy_nonoverlapping(last, at_index, self.item_size);
+                self.pop_away();
+                Some(self.at(index))
+            }
         }
     }
 
     /// Get a pointer to the item at `index`
     pub unsafe fn at(&self, index: ArenaIndex) -> *const u8 {
-        self.chunks[index.0 / self.items_per_chunk()]
-            .as_ptr()
-            .offset(((index.0 % self.items_per_chunk()) * self.item_size) as isize)
+        unsafe {
+            self.chunks[index.0 / self.items_per_chunk()]
+                .as_ptr()
+                .offset(((index.0 % self.items_per_chunk()) * self.item_size) as isize)
+        }
     }
 
     /// Get a mutable pointer to the item at `index`
     pub unsafe fn at_mut(&mut self, index: ArenaIndex) -> *mut u8 {
         let items_per_chunk = self.items_per_chunk();
-        self.chunks[index.0 / items_per_chunk]
-            .as_mut_ptr()
-            .offset(((index.0 % items_per_chunk) * self.item_size) as isize)
+        unsafe {
+            self.chunks[index.0 / items_per_chunk]
+                .as_mut_ptr()
+                .offset(((index.0 % items_per_chunk) * self.item_size) as isize)
+        }
     }
 }

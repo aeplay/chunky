@@ -91,18 +91,22 @@ impl Queue {
 
             if let Some(chunk) = self.chunks.last_mut() {
                 let offset = self.state.write_at - self.state.last_chunk_at;
-                let entry_ptr = chunk.as_mut_ptr().offset(offset as isize);
+                let entry_ptr = unsafe { chunk.as_mut_ptr().offset(offset as isize) };
                 if offset + min_space <= chunk.len() {
                     // store the item size as a header
-                    *(entry_ptr as *mut NextItemRef) = NextItemRef::SameChunk(ref_size + size);
-                    let payload_ptr = entry_ptr.offset(ref_size as isize);
+                    unsafe {
+                        *(entry_ptr as *mut NextItemRef) = NextItemRef::SameChunk(ref_size + size);
+                    }
+                    let payload_ptr = unsafe { entry_ptr.offset(ref_size as isize) };
                     self.state.write_at += ref_size + size;
                     self.state.len += 1;
                     // return the pointer to where the item can be written
                     EnqueueResult::Success(payload_ptr)
                 } else {
                     // store a jump marker instead of item size
-                    *(entry_ptr as *mut NextItemRef) = NextItemRef::NextChunk;
+                    unsafe {
+                        *(entry_ptr as *mut NextItemRef) = NextItemRef::NextChunk;
+                    }
                     let new_chunk_size = ::std::cmp::max(self.typical_chunk_size, min_space);
                     // retry at the beginning of a new chunk
                     self.state.last_chunk_at += chunk.len();
@@ -123,7 +127,7 @@ impl Queue {
                     self.storage
                         .create_chunk(self.ident.sub(self.state.last_chunk_at), new_chunk_size),
                 );
-                self.enqueue(size)
+                unsafe { self.enqueue(size) }
             }
         }
     }
@@ -142,21 +146,23 @@ impl Queue {
         } else {
             let offset = self.state.read_at - self.state.first_chunk_at;
             let chunk = &mut self.chunks[0];
-            let entry_ptr = chunk.as_mut_ptr().offset(offset as isize);
+            let entry_ptr = unsafe { chunk.as_mut_ptr().offset(offset as isize) };
 
             #[allow(clippy::cast_ptr_alignment)]
-            match *(entry_ptr as *mut NextItemRef) {
-                NextItemRef::NextChunk => {
-                    self.state.first_chunk_at += chunk.len();
-                    self.state.read_at = self.state.first_chunk_at;
-                    DequeueResult::RetryInNextChunk
-                }
-                NextItemRef::SameChunk(total_size) => {
-                    let payload_ptr =
-                        entry_ptr.offset(::std::mem::size_of::<NextItemRef>() as isize);
-                    self.state.read_at += total_size;
-                    self.state.len -= 1;
-                    DequeueResult::Success(payload_ptr)
+            unsafe {
+                match *(entry_ptr as *mut NextItemRef) {
+                    NextItemRef::NextChunk => {
+                        self.state.first_chunk_at += chunk.len();
+                        self.state.read_at = self.state.first_chunk_at;
+                        DequeueResult::RetryInNextChunk
+                    }
+                    NextItemRef::SameChunk(total_size) => {
+                        let payload_ptr =
+                            entry_ptr.offset(::std::mem::size_of::<NextItemRef>() as isize);
+                        self.state.read_at += total_size;
+                        self.state.len -= 1;
+                        DequeueResult::Success(payload_ptr)
+                    }
                 }
             }
         };
@@ -166,7 +172,7 @@ impl Queue {
             DequeueResult::Success(payload_ptr) => Some(payload_ptr),
             DequeueResult::RetryInNextChunk => {
                 self.chunks_to_drop.push(self.chunks.remove(0));
-                self.dequeue()
+                unsafe { self.dequeue() }
             }
         }
     }
