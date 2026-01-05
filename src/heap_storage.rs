@@ -5,7 +5,7 @@ pub struct HeapStorage;
 
 impl HeapStorage {
     /// Get an instance of `HeapStorage` - it doesn't have any configuration
-    pub fn new() -> HeapStorage{
+    pub fn new() -> HeapStorage {
         HeapStorage
     }
 }
@@ -16,7 +16,7 @@ impl ChunkStorage for HeapStorage {
         Chunk {
             ptr: vec.as_mut_ptr(),
             len: vec.capacity(),
-            _handle_to_drop: Box::new(vec)
+            _handle_to_drop: Box::new(vec),
         }
     }
 
