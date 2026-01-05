@@ -80,7 +80,7 @@ impl Queue {
         enum EnqueueResult {
             Success(*mut u8),
             RetryInNewChunkOfSize(usize),
-        };
+        }
 
         let result = {
             let ref_size = ::std::mem::size_of::<NextItemRef>();
@@ -135,7 +135,7 @@ impl Queue {
             Empty,
             Success(*const u8),
             RetryInNextChunk,
-        };
+        }
 
         let result = if self.state.read_at == self.state.write_at {
             DequeueResult::Empty
