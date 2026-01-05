@@ -1,6 +1,6 @@
-use crate::{ChunkStorage, Ident};
 use crate::arena::{Arena, ArenaIndex};
 use crate::vector::Vector;
+use crate::{ChunkStorage, Ident};
 use ::std::rc::Rc;
 
 /// Refers to an item in a `MultiArena`
@@ -20,20 +20,25 @@ pub struct MultiArena {
     /// The bin at index `i` will have item-size `base_size * 2 ^ i`
     bins: Vec<Option<Arena>>,
     used_bin_sizes: Vector<usize>,
-    storage: Rc<dyn ChunkStorage>
+    storage: Rc<dyn ChunkStorage>,
 }
 
 impl MultiArena {
     /// Create a new `MultiArena` collection using `Arena` bins and a base size that represents
     /// the smallest expected item size (used as the item size of the smallest-sized bin)
-    pub fn new(ident: Ident, typical_chunk_size: usize, base_size: usize, storage: Rc<dyn ChunkStorage>) -> Self {
+    pub fn new(
+        ident: Ident,
+        typical_chunk_size: usize,
+        base_size: usize,
+        storage: Rc<dyn ChunkStorage>,
+    ) -> Self {
         let mut multi_arena = MultiArena {
             typical_chunk_size,
             base_size,
             used_bin_sizes: Vector::<usize>::new(ident.sub("bin_sizes"), 1024, Rc::clone(&storage)),
             ident,
             bins: Vec::new(),
-            storage
+            storage,
         };
 
         let n_bins = multi_arena.used_bin_sizes.len();
@@ -75,7 +80,7 @@ impl MultiArena {
                 self.ident.sub(size_rounded_up),
                 chunk_size,
                 size_rounded_up,
-                Rc::clone(&self.storage)
+                Rc::clone(&self.storage),
             ));
             maybe_bin.as_mut().unwrap()
         }

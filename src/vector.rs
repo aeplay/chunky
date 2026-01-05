@@ -1,5 +1,5 @@
-use crate::{ChunkStorage, Ident};
 use crate::arena::{Arena, ArenaIndex};
+use crate::{ChunkStorage, Ident};
 use std::marker::PhantomData;
 
 /// A vector which stores items of a known type in an `Arena`
@@ -13,7 +13,12 @@ impl<Item: Clone> Vector<Item> {
     pub fn new(ident: Ident, chunk_size: usize, storage: ::std::rc::Rc<dyn ChunkStorage>) -> Self {
         let item_size = ::std::mem::size_of::<Item>();
         Vector {
-            arena: Arena::new(ident, ::std::cmp::max(item_size, chunk_size), item_size, storage),
+            arena: Arena::new(
+                ident,
+                ::std::cmp::max(item_size, chunk_size),
+                item_size,
+                storage,
+            ),
             _marker: PhantomData,
         }
     }

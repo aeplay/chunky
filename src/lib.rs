@@ -7,27 +7,26 @@
 //! mmap'ed memory used for both runtime and savegames.
 
 #![warn(missing_docs)]
-#![feature(vec_resize_default)]
 
 mod heap_storage;
 #[cfg(feature = "mmap")]
 mod mmap_storage;
 
-mod value;
 mod arena;
-mod vector;
-mod queue;
 mod multi_arena;
+mod queue;
+mod value;
+mod vector;
 
 pub use heap_storage::HeapStorage;
 #[cfg(feature = "mmap")]
 pub use mmap_storage::MmapStorage;
 
-pub use value::Value;
 pub use arena::{Arena, ArenaIndex};
-pub use vector::Vector;
-pub use queue::Queue;
 pub use multi_arena::{MultiArena, MultiArenaIndex};
+pub use queue::Queue;
+pub use value::Value;
+pub use vector::Vector;
 
 /// A Chunk of general purpose memory, essentially acting as &mut [u8]
 /// which can be backed by different `ChunkStorage` providers.
@@ -36,14 +35,14 @@ pub use multi_arena::{MultiArena, MultiArenaIndex};
 pub struct Chunk {
     ptr: *mut u8,
     len: usize,
-    _handle_to_drop: Box<dyn std::any::Any>
+    _handle_to_drop: Box<dyn std::any::Any>,
 }
 
 impl ::std::ops::Deref for Chunk {
-    type Target=[u8];
+    type Target = [u8];
 
     fn deref(&self) -> &[u8] {
-        unsafe {std::slice::from_raw_parts(self.ptr, self.len) }
+        unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
     }
 }
 

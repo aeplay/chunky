@@ -1,5 +1,5 @@
-use crate::{Chunk, ChunkStorage, Ident};
 use crate::value::Value;
+use crate::{Chunk, ChunkStorage, Ident};
 use std::rc::Rc;
 
 struct QueueState {
@@ -17,7 +17,7 @@ pub struct Queue {
     chunks: Vec<Chunk>,
     state: Value<QueueState>,
     chunks_to_drop: Vec<Chunk>,
-    storage: Rc<dyn ChunkStorage>
+    storage: Rc<dyn ChunkStorage>,
 }
 
 // TODO invent a container struct with NonZero instead
@@ -30,18 +30,22 @@ impl Queue {
     /// Create a new queue
     pub fn new(ident: &Ident, typical_chunk_size: usize, storage: Rc<dyn ChunkStorage>) -> Self {
         let mut queue = Queue {
-            state: Value::load_or_default(ident.sub("q_state"), QueueState {
-                first_chunk_at: 0,
-                last_chunk_at: 0,
-                read_at: 0,
-                write_at: 0,
-                len: 0,
-            }, Rc::clone(&storage)),
+            state: Value::load_or_default(
+                ident.sub("q_state"),
+                QueueState {
+                    first_chunk_at: 0,
+                    last_chunk_at: 0,
+                    read_at: 0,
+                    write_at: 0,
+                    len: 0,
+                },
+                Rc::clone(&storage),
+            ),
             ident: ident.clone(),
             typical_chunk_size,
             chunks: Vec::new(),
             chunks_to_drop: Vec::new(),
-            storage: storage
+            storage: storage,
         };
 
         // if the persisted write_at is > 0, persisted chunks need to be loaded
@@ -76,7 +80,7 @@ impl Queue {
         enum EnqueueResult {
             Success(*mut u8),
             RetryInNewChunkOfSize(usize),
-        };
+        }
 
         let result = {
             let ref_size = ::std::mem::size_of::<NextItemRef>();
@@ -87,18 +91,22 @@ impl Queue {
 
             if let Some(chunk) = self.chunks.last_mut() {
                 let offset = self.state.write_at - self.state.last_chunk_at;
-                let entry_ptr = chunk.as_mut_ptr().offset(offset as isize);
+                let entry_ptr = unsafe { chunk.as_mut_ptr().offset(offset as isize) };
                 if offset + min_space <= chunk.len() {
                     // store the item size as a header
-                    *(entry_ptr as *mut NextItemRef) = NextItemRef::SameChunk(ref_size + size);
-                    let payload_ptr = entry_ptr.offset(ref_size as isize);
+                    unsafe {
+                        *(entry_ptr as *mut NextItemRef) = NextItemRef::SameChunk(ref_size + size);
+                    }
+                    let payload_ptr = unsafe { entry_ptr.offset(ref_size as isize) };
                     self.state.write_at += ref_size + size;
                     self.state.len += 1;
                     // return the pointer to where the item can be written
                     EnqueueResult::Success(payload_ptr)
                 } else {
                     // store a jump marker instead of item size
-                    *(entry_ptr as *mut NextItemRef) = NextItemRef::NextChunk;
+                    unsafe {
+                        *(entry_ptr as *mut NextItemRef) = NextItemRef::NextChunk;
+                    }
                     let new_chunk_size = ::std::cmp::max(self.typical_chunk_size, min_space);
                     // retry at the beginning of a new chunk
                     self.state.last_chunk_at += chunk.len();
@@ -110,17 +118,16 @@ impl Queue {
                 let new_chunk_size = ::std::cmp::max(self.typical_chunk_size, min_space);
                 EnqueueResult::RetryInNewChunkOfSize(new_chunk_size)
             }
-
         };
 
         match result {
             EnqueueResult::Success(payload_ptr) => payload_ptr,
             EnqueueResult::RetryInNewChunkOfSize(new_chunk_size) => {
-                self.chunks.push(self.storage.create_chunk(
-                    self.ident.sub(self.state.last_chunk_at),
-                    new_chunk_size,
-                ));
-                self.enqueue(size)
+                self.chunks.push(
+                    self.storage
+                        .create_chunk(self.ident.sub(self.state.last_chunk_at), new_chunk_size),
+                );
+                unsafe { self.enqueue(size) }
             }
         }
     }
@@ -132,27 +139,30 @@ impl Queue {
             Empty,
             Success(*const u8),
             RetryInNextChunk,
-        };
+        }
 
         let result = if self.state.read_at == self.state.write_at {
             DequeueResult::Empty
         } else {
             let offset = self.state.read_at - self.state.first_chunk_at;
             let chunk = &mut self.chunks[0];
-            let entry_ptr = chunk.as_mut_ptr().offset(offset as isize);
+            let entry_ptr = unsafe { chunk.as_mut_ptr().offset(offset as isize) };
 
             #[allow(clippy::cast_ptr_alignment)]
-            match *(entry_ptr as *mut NextItemRef) {
-                NextItemRef::NextChunk => {
-                    self.state.first_chunk_at += chunk.len();
-                    self.state.read_at = self.state.first_chunk_at;
-                    DequeueResult::RetryInNextChunk
-                }
-                NextItemRef::SameChunk(total_size) => {
-                    let payload_ptr = entry_ptr.offset(::std::mem::size_of::<NextItemRef>() as isize);
-                    self.state.read_at += total_size;
-                    self.state.len -= 1;
-                    DequeueResult::Success(payload_ptr)
+            unsafe {
+                match *(entry_ptr as *mut NextItemRef) {
+                    NextItemRef::NextChunk => {
+                        self.state.first_chunk_at += chunk.len();
+                        self.state.read_at = self.state.first_chunk_at;
+                        DequeueResult::RetryInNextChunk
+                    }
+                    NextItemRef::SameChunk(total_size) => {
+                        let payload_ptr =
+                            entry_ptr.offset(::std::mem::size_of::<NextItemRef>() as isize);
+                        self.state.read_at += total_size;
+                        self.state.len -= 1;
+                        DequeueResult::Success(payload_ptr)
+                    }
                 }
             }
         };
@@ -162,7 +172,7 @@ impl Queue {
             DequeueResult::Success(payload_ptr) => Some(payload_ptr),
             DequeueResult::RetryInNextChunk => {
                 self.chunks_to_drop.push(self.chunks.remove(0));
-                self.dequeue()
+                unsafe { self.dequeue() }
             }
         }
     }

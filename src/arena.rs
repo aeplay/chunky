@@ -1,5 +1,5 @@
-use crate::{Chunk, ChunkStorage, Ident};
 use crate::value::Value;
+use crate::{Chunk, ChunkStorage, Ident};
 use std::rc::Rc;
 
 /// Refers to an item within an `Arena`
@@ -13,12 +13,17 @@ pub struct Arena {
     chunk_size: usize,
     item_size: usize,
     len: Value<usize>,
-    storage: Rc<dyn ChunkStorage>
+    storage: Rc<dyn ChunkStorage>,
 }
 
 impl Arena {
     /// Create a new arena given a chunk group identifier, chunk size and (max) item size
-    pub fn new(ident: Ident, chunk_size: usize, item_size: usize, storage: Rc<dyn ChunkStorage>) -> Arena {
+    pub fn new(
+        ident: Ident,
+        chunk_size: usize,
+        item_size: usize,
+        storage: Rc<dyn ChunkStorage>,
+    ) -> Arena {
         assert!(chunk_size >= item_size);
 
         let len = Value::<usize>::load_or_default(ident.sub("len"), 0, Rc::clone(&storage));
@@ -37,7 +42,7 @@ impl Arena {
             chunk_size,
             item_size,
             len,
-            storage
+            storage,
         }
     }
 
@@ -64,15 +69,21 @@ impl Arena {
         // Make sure the item can fit in the current chunk
         if (*self.len + 1) > self.chunks.len() * self.items_per_chunk() {
             // If not, create a new chunk
-            self.chunks
-                .push(self.storage.create_chunk(self.ident.sub(*self.len), self.chunk_size));
+            self.chunks.push(
+                self.storage
+                    .create_chunk(self.ident.sub(*self.len), self.chunk_size),
+            );
         }
         let offset = (*self.len % self.items_per_chunk()) * self.item_size;
         let index = ArenaIndex(*self.len);
         *self.len += 1;
         unsafe {
             (
-                self.chunks.last_mut().unwrap().as_mut_ptr().offset(offset as isize),
+                self.chunks
+                    .last_mut()
+                    .unwrap()
+                    .as_mut_ptr()
+                    .offset(offset as isize),
                 index,
             )
         }
@@ -83,7 +94,8 @@ impl Arena {
         *self.len -= 1;
         // If possible, remove the last chunk as well
         if *self.len % self.items_per_chunk() == 0 {
-            self.storage.forget_chunk(self.chunks.pop().expect("should have chunk left"));
+            self.storage
+                .forget_chunk(self.chunks.pop().expect("should have chunk left"));
         }
     }
 
@@ -99,26 +111,32 @@ impl Arena {
             self.pop_away();
             None
         } else {
-            let last = self.at(ArenaIndex(*self.len - 1));
-            let at_index = self.at_mut(index);
-            ::std::ptr::copy_nonoverlapping(last, at_index, self.item_size);
-            self.pop_away();
-            Some(self.at(index))
+            unsafe {
+                let last = self.at(ArenaIndex(*self.len - 1));
+                let at_index = self.at_mut(index);
+                ::std::ptr::copy_nonoverlapping(last, at_index, self.item_size);
+                self.pop_away();
+                Some(self.at(index))
+            }
         }
     }
 
     /// Get a pointer to the item at `index`
     pub unsafe fn at(&self, index: ArenaIndex) -> *const u8 {
-        self.chunks[index.0 / self.items_per_chunk()]
-            .as_ptr()
-            .offset(((index.0 % self.items_per_chunk()) * self.item_size) as isize)
+        unsafe {
+            self.chunks[index.0 / self.items_per_chunk()]
+                .as_ptr()
+                .offset(((index.0 % self.items_per_chunk()) * self.item_size) as isize)
+        }
     }
 
     /// Get a mutable pointer to the item at `index`
     pub unsafe fn at_mut(&mut self, index: ArenaIndex) -> *mut u8 {
         let items_per_chunk = self.items_per_chunk();
-        self.chunks[index.0 / items_per_chunk]
-            .as_mut_ptr()
-            .offset(((index.0 % items_per_chunk) * self.item_size) as isize)
+        unsafe {
+            self.chunks[index.0 / items_per_chunk]
+                .as_mut_ptr()
+                .offset(((index.0 % items_per_chunk) * self.item_size) as isize)
+        }
     }
 }
